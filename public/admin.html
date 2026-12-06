@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ta"><head><meta charset="utf-8"><title>மறைந்த சொல் | நிர்வாகி</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="style.css?v=12"></head>
+<body><div class="app admin-app" id="app"></div>
+<dialog id="game-settings" class="admin-dialog" aria-labelledby="settings-title">
+  <h2 id="settings-title">விளையாட்டு அமைப்புகள்</h2>
+  <form id="settings-form" onsubmit="event.preventDefault();saveSettings(this)">
+    <fieldset>
+      <div class="settings-form">
+        <label>மொத்தச் சுற்றுகள்<input name="rounds" type="number" min="1" max="99" required autofocus></label>
+        <label>இலக்கு (%)<input name="threshold" type="number" min="1" max="100" required></label>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="alt" onclick="settingsDialog.close()">மூடு</button>
+        <button type="submit">சேமி</button>
+      </div>
+    </fieldset>
+    <p id="settings-error" class="err" role="alert" hidden></p>
+    <p id="settings-result" class="mu" role="status" hidden>சேமிக்கப்பட்டது.</p>
+  </form>
+</dialog>
+<dialog id="restart-options" class="admin-dialog" aria-labelledby="restart-title">
+  <h2 id="restart-title">மறுதொடக்கம்</h2>
+  <div class="restart-options">
+    <button type="button" class="alt" onclick="showConfirmation('restart')">சுற்று 1 இலிருந்து தொடங்கு</button>
+    <button type="button" class="alt" id="restart-with-players" onclick="showConfirmation('newPlayers')">புதிய வீரர்களுடன் தொடங்கு</button>
+    <button type="button" class="alt" onclick="showConfirmation('clearWords')">பயன்படுத்திய சொற்களை அழி</button>
+  </div>
+  <form method="dialog" class="dialog-actions"><button class="alt" autofocus>மூடு</button></form>
+</dialog>
+<dialog id="admin-confirm" class="admin-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-message"></p>
+    <div class="dialog-actions">
+      <button class="alt" value="cancel" autofocus>ரத்து செய்</button>
+      <button id="confirm-action" value="apply"></button>
+    </div>
+  </form>
+</dialog>
+<script>
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let key=sessionStorage.getItem('adminKey')||'',D=null,err='',notice='',busy=false;
+let errorPath='';
+const formActions=new Set(['start','clue','finish','settings']);
+const confirmations={
+  restart:{
+    title:'சுற்று 1 இலிருந்து தொடங்கு',
+    message:'புள்ளிகள் பூஜ்யமாகும். தற்போதைய வீரர்களும் பயன்படுத்திய சொற்களின் பட்டியலும் இருக்கும்.',
+    button:'மறுதொடக்கம்',
+    path:'reset',body:{},
+  },
+  newPlayers:{
+    title:'புதிய வீரர்களுடன் தொடங்கு',
+    message:'தற்போதைய வீரர்களும் புள்ளிகளும் நீக்கப்படும். பயன்படுத்திய சொற்களின் பட்டியல் இருக்கும்.',
+    button:'புதிய வீரர்களுடன் தொடங்கு',
+    path:'reset',body:{newPlayers:true},
+  },
+  clearWords:{
+    title:'பயன்படுத்திய சொற்களை அழி',
+    message:'பட்டியலை அழித்த பின் பழைய சொற்கள் மீண்டும் வரலாம்.',
+    button:'பட்டியலை அழி',
+    path:'clear-words',body:{},
+  },
+};
+const confirmDialog=document.getElementById('admin-confirm');
+const settingsDialog=document.getElementById('game-settings');
+const restartDialog=document.getElementById('restart-options');
+let pendingConfirmation=null;
+function showConfirmation(action){
+  if(busy||confirmDialog.open)return;
+  pendingConfirmation=confirmations[action];
+  confirmDialog.returnValue='';
+  document.getElementById('confirm-title').textContent=pendingConfirmation.title;
+  document.getElementById('confirm-message').textContent=pendingConfirmation.message;
+  document.getElementById('confirm-action').textContent=pendingConfirmation.button;
+  confirmDialog.showModal();
+}
+confirmDialog.addEventListener('close',()=>{
+  const action=pendingConfirmation;
+  pendingConfirmation=null;
+  if(confirmDialog.returnValue==='apply'&&action&&!busy){
+    restartDialog.close();
+    api(action.path,action.body);
+  }
+});
+async function api(path,body){
+  busy=true;err='';errorPath=path;notice='';render();
+  try{
+    const r=await fetch('/api/admin/'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','x-admin-key':key},body:body===undefined?undefined:JSON.stringify(body)});
+    const j=await r.json();
+    if(r.status===401){key='';sessionStorage.removeItem('adminKey');D=null;err=j.error}
+    else if(!r.ok)err=j.error||'பிழை';
+    else{
+      if(j.state)D=j;
+      if(path==='reset')notice=j.state.players.length?'சுற்று 1 தொடங்கியது. புதிய சொற்களைப் பெறுங்கள்.':'புதிய வீரர்களின் பெயர்களை உள்ளிடுங்கள்.';
+      return j;
+    }
+  }catch(e){err='சேவையகத்தை அடைய முடியவில்லை.'}
+  finally{busy=false;render()}
+}
+function login(){key=document.getElementById('pw').value;sessionStorage.setItem('adminKey',key);api('state')}
+async function submitText(id,action,bodyFor){
+  if(busy)return;
+  const value=document.getElementById(id).value;
+  const result=await api(action,bodyFor(value));
+  const field=document.getElementById(id);
+  if(!result&&field){field.value=value;field.focus()}
+}
+function start(){submitText('names','start',value=>({players:value.split(',')}))}
+function addClue(){submitText('clue','clue',value=>({clue:value}))}
+function finish(){const c=[...document.querySelectorAll('.ck input:checked')].map(x=>x.value);api('finish',{correct:c})}
+async function setScoreView(visible){
+  const clue=document.querySelector('#clue')?.value;
+  const checked=[...document.querySelectorAll('.ck input')].map(input=>input.checked);
+  await api('score-visibility',{visible});
+  const field=document.querySelector('#clue');
+  if(field && clue!==undefined)field.value=clue;
+  document.querySelectorAll('.ck input').forEach((input,i)=>{input.checked=checked[i]===true});
+}
+function showSettings(){
+  if(busy||!D)return;
+  const form=document.getElementById('settings-form');
+  form.rounds.value=D.state.cfg.rounds;
+  form.threshold.value=D.state.cfg.threshold;
+  document.getElementById('settings-error').hidden=true;
+  document.getElementById('settings-result').hidden=true;
+  settingsDialog.showModal();
+}
+function showRestartOptions(){
+  if(busy||!D)return;
+  document.getElementById('restart-with-players').hidden=!D.state.players.length;
+  restartDialog.showModal();
+}
+async function saveSettings(form){
+  if(busy)return;
+  const error=document.getElementById('settings-error');
+  const saved=document.getElementById('settings-result');
+  const fields=form.querySelector('fieldset');
+  const body={rounds:form.rounds.valueAsNumber,threshold:form.threshold.valueAsNumber};
+  error.hidden=saved.hidden=true;
+  fields.disabled=true;
+  const result=await api('settings',body);
+  fields.disabled=false;
+  if(!D){settingsDialog.close();return}
+  if(result)saved.hidden=false;
+  else{error.textContent=err;error.hidden=false}
+}
+function formError(action){
+  return errorPath===action&&err?`<p class="err" id="${action}-error" role="alert">${esc(err)}</p>`:'';
+}
+function renderClueTable(stages){
+  const rows=stages.flatMap(({clues,final},index)=>{
+    const entries=final?[final,...clues.filter(clue=>clue.c!==final.c)]:clues;
+    return entries.map(entry=>`<tr>
+      <td>${index+1}</td>
+      <td>${esc(entry.c)}${entry===final?` <span class="mu">(${entry.ai?'AI':'இறுதிக் குறிப்பு'})</span>`:''}</td>
+      <td>${entry.p}%</td>
+    </tr>`);
+  });
+  if(!rows.length)return '<p class="mu">இன்னும் குறிப்புகள் இல்லை.</p>';
+  return `<table class="clue-table">
+    <thead><tr><th scope="col">கட்டம்</th><th scope="col">குறிப்பு</th><th scope="col">மதிப்பெண்</th></tr></thead>
+    <tbody>${rows.join('')}</tbody>
+  </table>`;
+}
+function render(){
+  const A=document.getElementById('app');
+  if(!D){A.innerHTML=`<div><div class="event-brands" lang="en">
+  <img class="arima-logo" src="/arima-2027.png" width="420" height="384" alt="ARIMA 2027">
+  <span class="club-mark"><img src="/styc-logo.webp" width="64" height="64" alt=""><span><strong>STYC</strong><small>Singapore Tamil Youths’ Club</small></span></span>
+</div><h1>நிர்வாகி பலகை</h1></div><div class="card"><h2>உள்நுழைவு</h2><input type="password" id="pw" aria-label="கடவுச்சொல்" placeholder="கடவுச்சொல்" onkeydown="if(event.key==='Enter')login()"><div class="err">${esc(err)}</div><div class="row"><button onclick="login()">உள்நுழை</button></div></div>`;return}
+  const s=D.state,w=D.secret.word,gs=s.players.filter((_,i)=>i!==s.setter),dis=busy?'disabled':'';
+  let b='';
+  if(s.phase==='setup')b=`<div class="card"><h2>வீரர்கள்</h2><p class="mu">பெயர்களை கமாவால் பிரித்து உள்ளிடுங்கள்.</p><input type="text" id="names" aria-label="வீரர்கள்" ${errorPath==='start'&&err?'aria-describedby="start-error" aria-invalid="true"':''} placeholder="அனு, பாலா, சித்ரா" ${dis}>${formError('start')}<div class="row"><button onclick="start()" ${dis}>விளையாட்டைத் தொடங்கு</button></div></div>`;
+  if(s.phase==='word')b=`<div class="card"><h2>${esc(s.players[s.setter])} க்கான சொற்கள்</h2>
+    <div class="row"><a class="btn" href="/picker.html">5 சொற்கள் பெறு</a></div>
+  </div>`;
+  if(s.phase==='clues')b=`<div class="card"><h2>பலகையில் எழுதிய குறிப்பை உள்ளிடுக</h2><p class="mu">இந்தக் கட்டத்தில் ${s.stages[s.stage-1].clues.length}/5 குறிப்புகள்</p><div class="row"><input type="text" id="clue" aria-label="குறிப்பு" ${errorPath==='clue'&&err?'aria-describedby="clue-error" aria-invalid="true"':''} ${dis} autofocus onkeydown="if(event.key==='Enter')addClue()"><button onclick="addClue()" ${dis}>${busy?'மதிப்பிடுகிறது…':'மதிப்பிடு'}</button></div>${formError('clue')}</div>`;
+  if(s.phase==='guess')b=`<form class="card guess-card" onsubmit="event.preventDefault();finish()">
+    <fieldset ${dis}>
+      <legend>சரியாக ஊகித்தவர்கள்</legend>
+      <p class="mu">யாரும் சரியாக ஊகிக்கவில்லை என்றால், யாரையும் தேர்வு செய்யாமல் பதிவு செய்யுங்கள்.</p>
+      <div class="guesser-list">
+        ${gs.map(n=>`<label class="ck"><input type="checkbox" value="${esc(n)}"><span>${esc(n)}</span></label>`).join('')}
+      </div>
+      <div class="guess-actions"><button type="submit">${busy?'பதிவாகிறது…':'முடிவைப் பதிவு செய்'}</button></div>
+      ${formError('finish')}
+    </fieldset>
+  </form>`;
+  if(s.phase==='next')b=`<div class="card"><p>${esc(s.msg)}</p><div class="row"><button onclick="api('next-stage',{})" ${dis}>கட்டம் ${s.stage+1} தொடங்கு</button></div></div>`;
+  if(s.phase==='result')b=`<div class="card"><p>${esc(s.msg)}</p><p>சொல்: <b>${esc(s.reveal)}</b></p><div class="row"><button onclick="api('next-turn',{})" ${dis}>அடுத்த குறிப்பாளர்</button></div></div>`;
+  if(s.phase==='end')b=`<div class="card"><h2>விளையாட்டு முடிந்தது</h2></div>`;
+  A.innerHTML=`<header class="top"><div><div class="event-brands" lang="en">
+  <img class="arima-logo" src="/arima-2027.png" width="420" height="384" alt="ARIMA 2027">
+  <span class="club-mark"><img src="/styc-logo.webp" width="38" height="38" alt=""><span><strong>STYC</strong><small>Singapore Tamil Youths’ Club</small></span></span>
+</div><h1>நிர்வாகி பலகை</h1></div><nav class="header-actions"><a class="btn alt" href="/trial.html">பயிற்சி</a><a class="btn alt" href="/screen.html" target="_blank">பார்வையாளர் திரை</a><button type="button" class="alt" onclick="showSettings()" ${dis}>விளையாட்டு அமைப்புகள்</button><button type="button" class="alt" onclick="showRestartOptions()" ${dis}>மறுதொடக்கம்</button></nav></header>
+  ${s.players.length?`<div class="status"><span>சுற்று <b>${s.phase==='end'?s.cfg.rounds:s.round+1}/${s.cfg.rounds}</b></span><span>புள்ளி ×<b>${Math.min(s.round+1,s.cfg.rounds)}</b></span><span>குறிப்பாளர்: <b>${esc(s.players[s.setter]||'')}</b></span><span>கட்டம் <b>${s.stage}/3</b></span><span>சொல்: <b>${esc(w||'-')}</b></span></div>`:''}
+  ${err&&!formActions.has(errorPath)?`<div class="err" role="alert">${esc(err)}</div>`:''}${notice?`<p role="status">${esc(notice)}</p>`:''}<div class="admin-layout ${s.players.length?'has-players':''}"><div>${b}
+  ${s.players.length&&s.phase!=='end'?`<section class="card admin-board"><h2>திரையில் உள்ள குறிப்புகள்</h2>
+  ${s.reveal?`<p>வெளிப்படுத்திய சொல் <strong>${esc(s.reveal)}</strong></p>`:''}
+  ${renderClueTable(s.stages)}</section>`:''}
+  </div>
+  ${s.players.length?`<aside class="card admin-scores"><h2>வீரர் புள்ளிகள்</h2><ul>${s.players.map(n=>`<li><span>${esc(n)}</span><strong>${s.scores[n]}</strong></li>`).join('')}</ul>
+  <div class="score-view-controls" role="group" aria-label="பார்வையாளர் திரை">
+    <button class="alt" aria-pressed="${!s.showScoreboard}" onclick="setScoreView(false)" ${dis}>விளையாட்டுத் திரை</button>
+    <button class="alt" aria-pressed="${s.showScoreboard}" onclick="setScoreView(true)" ${dis}>புள்ளிகள் மட்டும்</button>
+  </div></aside>`:''}
+  </div>`;
+}
+if(key)api('state');else render();
+window.addEventListener('pageshow',event=>{if(event.persisted&&key)api('state')});
+</script>
+</body></html>

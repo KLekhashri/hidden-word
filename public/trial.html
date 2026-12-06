@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>மறைந்த சொல் | பயிற்சி</title>
+  <link rel="stylesheet" href="style.css?v=12">
+  <script src="trial.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="top" id="trial-header">
+      <div class="event-header trial-heading"><div class="event-brands" lang="en">
+  <img class="arima-logo" src="/arima-2027.png" width="420" height="384" alt="ARIMA 2027">
+  <span class="club-mark"><img src="/styc-logo.webp" width="64" height="64" alt=""><span><strong>STYC</strong><small>Singapore Tamil Youths’ Club</small></span></span>
+</div>
+  <section class="sponsor-strip trial-sponsors" aria-label="ஆதரவாளர்கள்">
+  <h2>ஆதரவாளர்கள்</h2>
+  <ul lang="en">
+  <li>Sponsor logo</li>
+  <li>Sponsor logo</li>
+  <li>Sponsor logo</li>
+  </ul>
+  </section>
+  <h1>மறைந்த சொல் பயிற்சி</h1></div>
+    </header>
+    <p>ஒரு மறைந்த சொல்லைத் தேர்ந்தெடுத்து, எந்தக் குறிப்பு <strong id="threshold">90%</strong> மதிப்பெண்ணை எட்டுகிறது என்று பாருங்கள்.</p>
+    <p id="mock" class="mu" hidden>மாதிரி மதிப்பெண்கள் காட்டப்படுகின்றன. AI மதிப்பீடு தற்போது இயங்கவில்லை.</p>
+    <form id="trial" class="card">
+      <label for="word">மறைந்த சொல்</label>
+      <input id="word" type="text" maxlength="100" autocomplete="off" required>
+      <label for="clue">குறிப்பு</label>
+      <input id="clue" type="text" maxlength="100" autocomplete="off" required>
+      <div class="row">
+        <button id="score" type="submit" disabled>மதிப்பிடு</button>
+        <button id="reset" class="alt" type="reset" disabled>புதிய சொல்</button>
+      </div>
+      <p id="error" class="err" role="alert" hidden></p>
+    </form>
+    <section id="history" class="card" hidden>
+      <h2>முயற்சிகள்</h2>
+      <ul id="results" aria-live="polite"></ul>
+    </section>
+  </main>
+
+</body>
+</html>

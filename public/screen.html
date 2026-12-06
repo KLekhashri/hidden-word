@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ta"><head><meta charset="utf-8"><title>மறைந்த சொல் | திரை</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="style.css?v=12"></head>
+<body class="screen"><header class="show-header event-header"><div class="event-brands" lang="en">
+  <img class="arima-logo" src="/arima-2027.png" width="420" height="384" alt="ARIMA 2027">
+  <span class="club-mark"><img src="/styc-logo.webp" width="64" height="64" alt=""><span><strong>STYC</strong><small>Singapore Tamil Youths’ Club</small></span></span>
+</div>
+  <aside class="sponsor-strip screen-sponsors" aria-label="ஆதரவாளர்கள்">
+  <h2>ஆதரவாளர்கள்</h2>
+  <ul lang="en">
+  <li>Sponsor logo</li>
+  <li>Sponsor logo</li>
+  <li>Sponsor logo</li>
+  </ul>
+  </aside>
+  <h1>மறைந்த சொல்</h1></header>
+<main id="scr"></main>
+<script src="stages.js?v=3"></script>
+<script>
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let st=null,timer;
+function render(){
+  clearInterval(timer);const el=document.getElementById('scr');
+  const showingScores=Boolean(st?.showScoreboard&&st.scores&&st.players.length);
+  document.body.classList.toggle('scoreboard-view',showingScores);
+  if(!st||!st.players.length){el.innerHTML='<div class="waiting"><div class="waiting-orbit" aria-hidden="true"></div><p class="big">விளையாட்டு விரைவில் தொடங்கும்…</p></div>';return}
+  if(showingScores){
+    const ranking=[...st.players].sort((a,b)=>st.scores[b]-st.scores[a]);
+    const leaders=ranking.filter(n=>st.scores[n]===st.scores[ranking[0]]);
+    const tiles=ranking.map(n=>`<li><span>${esc(n)}</span><strong>${st.scores[n]}</strong></li>`);
+    while(tiles.length<6)tiles.push('<li class="empty-player"><span>வீரர்</span><strong>–</strong></li>');
+    el.innerHTML=`<section class="audience-scores">
+      <h2>வீரர் புள்ளிகள்</h2>
+      ${st.phase==='end'?`<p class="score-winners">வெற்றியாளர் · ${leaders.map(esc).join(', ')}</p>`:''}
+      <ul>${tiles.join('')}</ul>
+    </section>`;
+    return;
+  }
+  if(st.phase==='end'){el.innerHTML='<p class="big">விளையாட்டு முடிந்தது</p>';return}
+  const s=st.players[st.setter];
+  el.innerHTML=`<div class="board">
+  <div class="board-status"><div class="badge">சுற்று ${st.round+1}/${st.cfg.rounds} <b>${esc(s)}</b></div>
+  <div class="board-metrics"><span>இலக்கு <b>${st.cfg?.threshold ?? 90}%</b></span></div></div>
+  <div class="wrap">${renderStages(st)}</div>
+  ${st.phase==='guess'?'<p class="big">ஊகிக்கும் நேரம்: <span id="tm"></span></p>':''}${st.msg?`<p class="big">${esc(st.msg)}</p>`:''}${st.reveal?`<p class="big reveal">சொல்: ${esc(st.reveal)}</p>`:''}
+  </div>`;
+  const tm=document.getElementById('tm');
+  if(tm&&st.endsAt){const f=()=>{const t=Math.max(0,Math.round((st.endsAt-Date.now())/1000));tm.textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};f();timer=setInterval(f,1000)}
+}
+fetch('/api/state').then(r=>r.json()).then(s=>{st=s;render()});
+const ev=new EventSource('/api/events');ev.onmessage=e=>{st=JSON.parse(e.data);render()};
+</script>
+</body></html>
